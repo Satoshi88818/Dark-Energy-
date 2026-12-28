@@ -1,0 +1,60 @@
+Dark Energy from Entropy Flow: Revised Derivation
+
+Qubit Universe Framework, working revision by James Squire, December 29, 2026
+
+Result
+
+With no imposed length scale, the entropy flow reproduces the Friedmann equation with a very small logarithmic correction and an integration constant Λ. Λ acts as dark energy, but the flow does not fix its value. If the second law holds for any extra entropy production, the effective dark energy can stay constant or decrease, but cannot build up.
+
+Assumptions
+
+Flat, homogeneous universe with matter density ρ and pressure p, conserved: ρ̇ = −3H(ρ + p).
+
+The surface is the apparent horizon, radius 1/H and area A = 4π/H². This follows from the geometry and is not a tunable cutoff.
+
+Entropy, from the original framework: S = A/4G + c ln(A/A₀) + S₀, with c = 1/2.
+
+Temperature T = H/2π, and the Clausius relation T dS = δQ, where δQ = A(ρ + p) dt is the energy crossing the horizon.
+
+Units are ħ = c_light = k_B = 1, so G equals the Planck length squared.
+
+Derivation
+
+Differentiating the entropy gives Ṡ = −(2πḢ / GH³)(1 + cGH²/π). Setting T Ṡ equal to the energy flux gives
+
+Ḣ (1 + cGH²/π) = −4πG (ρ + p).
+
+Using conservation of ρ and integrating once gives
+
+H² + (cG/2π) H⁴ = 8πGρ/3 + Λ/3.
+
+Λ appears as the constant of integration. S₀ drops out on differentiation and does not determine Λ. Today the H⁴ term is about 10⁻¹²³ of the H² term, so late-time data cannot detect it.
+
+Can dark energy build up?
+
+Define X = 3H² − 8πGρ, ignoring the logarithmic term. Allow the surface to produce extra entropy out of equilibrium: dS = δQ/T + d_iS. Repeating the steps gives
+
+Ẋ = −(3G H⁴/π) Ṡ_i.
+
+If Ṡ_i ≥ 0, then Ẋ ≤ 0. Positive entropy production drains the dark energy term. Building it up from zero would need Ṡ_i < 0. In equilibrium (Ṡ_i = 0), X = Λ is fixed, so a universe starting with Λ = 0 keeps it. Its share of the total still grows as matter dilutes, but its density does not.
+
+Changes to the original derivation
+
+Temperature. A constant T = h/π, read as independent of H, gives H = constant + kρ for matter instead of the Friedmann equation. The early expansion would then be badly wrong. T = H/2π is needed.
+
+Equation of state. The logarithmic term does not give a shift of 0.005. Its effect is of order 10⁻¹²³.
+
+Coefficient 0.70. The relation ρ_DE = 3c²H²/8πG is removed. This route does not predict Ω_DE.
+
+Comparison with data
+
+In equilibrium the model is ΛCDM at all observable precision. It therefore inherits the ΛCDM fit (χ² = 1436.3 for Planck 2018 summary values, DESI DR2 BAO, Pantheon+ and H(z)), with Λ fitted rather than predicted.
+
+If instead the dark energy drains into matter as ρ_DE ∝ a^(−3ε), with ε ≥ 0, the earlier joint fit implies roughly ε < 0.08 at 95% confidence. This is a Gaussian approximation to a fit with ε = 0.023 ± 0.032. The constant-rate form is an added assumption, and clustering effects were not modeled.
+
+What the framework still has to supply
+
+In the far future the horizon entropy tends to S∞ = 3π/GΛ. Matching observation (Ω_DE near 0.70, h near 0.68) requires S∞ ≈ 3.2 × 10¹²².
+
+A genuine prediction would derive this number, the total count of plaquettes on the final surface, from the microscopic rules without using H₀ or Ω_DE. Until then Λ is an input. The cosmological constant problem is restated as the question of why that count is so large.
+
