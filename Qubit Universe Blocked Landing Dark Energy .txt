@@ -1,0 +1,156 @@
+Qubit Universe: Blocked-Landing Dark Energy
+
+Working framework, frozen December 29, 2026. 
+
+Summary
+
+Unresolved tension lands at random on a network that has connections but no area. Each landing creates area and blocks its neighbors. The resulting expansion history has dark energy with w ≈ −0.94 today. It fits current data about as well as ΛCDM. The amount of dark energy is fitted, not predicted.
+
+Postulates
+
+Topology before geometry. The surface is a network of sites, each linked to three others (z = 3). An unfilled site has no area.
+
+Landing. Tension arrives from the bulk at a random open site, giving it area a and entropy s.
+
+Blocking. A landing closes the site and its three neighbors to further landings.
+
+Horizon. The apparent horizon, radius 1/H, consists of the filled sites, with G = a/4s.
+
+Landing rate. With N filled sites, f = N / N_max (the fraction of jamming reached) and w_b the pressure-to-density ratio of bulk matter and radiation:
+
+d ln N / d ln a = 3(1 + w_b) φ(f)
+
+φ(f) is the fraction of sites still open. Postulate 5 is the least justified: the factor 3(1 + w_b) is borrowed from how the bulk dilutes.
+
+Units are ħ = c = k_B = 1.
+
+What follows
+
+Expansion. Postulate 4 gives H² = π / (G s N).
+
+Blocking curve. Simulation gives jamming at 37.9% of honeycomb sites (37.5% on a random three-link network). φ(f) has no adjustable exponent. About 62% of sites never receive area.
+
+Dark energy. It is what H² requires beyond matter and radiation. Its early density is 4 × 0.379 = 1.516 times its final density.
+
+Second law. Blocking acts as extra entropy production beyond the horizon heat flow. It was numerically non-negative, past and future. This is why w lies above −1.
+
+Links. Every landing claims exactly three links. Sites closed per landing fall from 4 to 1, averaging 2.64.
+
+Frozen prediction
+
+Redshift z
+
+w
+
+0
+
+−0.942
+
+0.5
+
+−0.963
+
+1
+
+−0.979
+
+2
+
+−0.992
+
+3
+
+−0.997
+
+The rule should not be changed to suit new data. A measurement of w = −1 today with uncertainty 0.02 would disfavor it at about 3σ. A firm crossing below −1 would also count against it.
+
+Test against current data
+
+CAMB with Planck 2018 lite TT, TE and EE (with low-ℓ TT bins and a prior on optical depth), DESI DR2 BAO, Pantheon+ and H(z):
+
+Model
+
+χ²
+
+Difference from ΛCDM
+
+Extra parameters
+
+ΛCDM
+
+2023.6
+
+0
+
+0
+
+Blocked landing
+
+2021.7
+
+−1.8
+
+0
+
+Evolving w (CPL)
+
+2015.1
+
+−8.4
+
+2
+
+The fit has h = 0.674. The surface is 51% of the way to jamming today (about 19% of all sites filled), and the final entropy is about 4.4 × 10¹²².
+
+The improvement over ΛCDM is too small to be evidence. The rule was also chosen after several others had been tried against these data, so only future data test it cleanly. Dark energy was treated as smooth, and CMB lensing data were not used.
+
+What did not work
+
+Idea
+
+Outcome
+
+Hubble-radius cutoff (original document)
+
+Gives w = 0 and no acceleration
+
+Future-horizon cutoff (added repair)
+
+Rejected once CMB and BAO were included
+
+Self-seeding cascade
+
+Fitted rate consistent with zero
+
+Coupling shared or diluted
+
+Stops too early, or needs the size as input
+
+Kinks added layer by layer
+
+Fit late data but not the early universe
+
+Leftover tension as dark energy
+
+No simple count matches; a three-weight mixture fits, but so do made-up targets
+
+Changes from the original document
+
+The Hubble cutoff, the coefficient c² = 0.70, the constant temperature h/π and the area growing as a² are dropped. The claimed shift of 0.005 from the logarithmic term is withdrawn; that term is negligible today and is not used.
+
+Open questions
+
+Why does the landing rate follow 3(1 + w_b)?
+
+What fixes N_max, and so the amount of dark energy?
+
+Why should horizon area consist only of filled sites, beyond postulating it?
+
+How does this dark energy cluster? A perturbation theory is needed.
+
+Why z = 3, and why does blocking reach only nearest neighbors?
+
+Code
+
+hde_jamming.py (blocking simulation and first fit), hde_camb.py (full test), hde_tension.py and hde_stranded.py (tension experiments). The frozen curve is in frozen_wz.csv.
+
