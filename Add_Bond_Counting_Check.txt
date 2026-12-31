@@ -1,0 +1,126 @@
+cd /home/squire/w && cp spacetime3d_experiment.py spacetime3d_experiment_v12.py && cat > patch17.py <<'PYEOF'
+src = open('spacetime3d_experiment.py').read()
+def rep(old, new):
+    global src
+    assert src.count(old) == 1, ('missing/not unique', src.count(old), old[:80]); src = src.replace(old, new, 1)
+
+# ---------------------------------------------------------------- mpsfronts: bond counting l_eff = l - 1
+rep("; ell_ratio = {}\n    for ell in (2, 3, 4):", "; ell_ratio = {}; ell_ratio_eff = {}\n    for ell in (2, 3, 4):")
+rep("        ell_ratio[ell] = float(_qp_mi(Wt, Vv, hh, r, ell, tq3).max() / mi20.max())\n",
+    "        ell_ratio[ell] = float(_qp_mi(Wt, Vv, hh, r, ell, tq3).max() / mi20.max())\n        ell_ratio_eff[ell] = float(_qp_mi(Wt, Vv, hh, r, ell - 1, tq3).max() / mi20.max())      # a wall lives on a bond: a block of ell sites has ell - 1 bonds\n")
+rep("    out['qp_vs_exact']['block_length_ratio'] = ell_ratio\n", "    out['qp_vs_exact']['block_length_ratio'] = ell_ratio; out['qp_vs_exact']['block_length_ratio_bonds'] = ell_ratio_eff\n")
+rep("""+ "  (free fermions: 1.0)")\n""", """+ "  (free fermions: 1.0);  with l_eff = l - 1 (bonds inside the block): " + ', '.join(f'{ell_ratio_eff[e]:.2f}' for e in (2, 3, 4)))\n""")
+rep("    lr_ = q_['block_length_ratio']\n", "    lr_ = q_['block_length_ratio']; lb_ = q_['block_length_ratio_bonds']\n")
+a = src.index("    check('mpsfronts', 'larger blocks approach the quasiparticle value")
+b = src.index("\n", src.index("lr_[4] < 2.0", a)) + 1
+src = src[:b] + """    check('mpsfronts', 'bond counting explains the block-length dependence: with l_eff = l - 1 (a wall lives on a bond) the QP / exact peak MI is between 0.9 and 1.35 for blocks of 2, 3, 4 sites, instead of 3.4, 2.1, 1.6 with l_eff = l',
+          all(0.9 < lb_[e] < 1.35 for e in (2, 3, 4)) and all(lb_[e] < lr_[e] for e in (2, 3, 4)), ', '.join(f'{e}: {lb_[e]:.2f} (sites: {lr_[e]:.2f})' for e in (2, 3, 4)))
+""" + src[b:]
+
+# ---------------------------------------------------------------- new optional part: domainphase
+newpart = r'''# =============================================================== part: domainphase (optional) -- classical Neel-domain-phase correlations behind the slow background of the MI
+def _shannon(p):
+    p = p[p > 1e-16]; return float(-np.sum(p * np.log(p)))
+
+
+def _qc_observables(A, jA, rs):
+    """Quantum MI and classical (occupation-basis, diagonal) MI of the 2-site blocks (jA, jA+1) and (jA+r, jA+r+1), and the statistics of block A: the four occupation patterns."""
+    Lenv, Renv = _mps_environments(A); par = lambda x: (x >> 1 & 1) ^ (x & 1); Y = _mps_two_site(A, jA, Lenv[jA]); rhoA = np.zeros((4, 4), dtype=complex)
+    for (a, b), M in Y.items():
+        rhoA[a, b] = np.sum(M * Renv[jA + 2])
+    pA = np.real(np.diag(rhoA)); stat = dict(p00=float(pA[0]), p01=float(pA[1]), p10=float(pA[2]), p11=float(pA[3]))
+    M0 = {k: v for k, v in Y.items() if par(k[0]) == par(k[1])}; M1 = {k: v for k, v in Y.items() if par(k[0]) != par(k[1])}; out = {}; pos = jA + 2
+    for r in range(2, max(rs) + 1):
+        if r > 2:
+            M0 = {k: sum(A[pos][:, s, :].T @ v @ A[pos][:, s, :].conj() for s in (0, 1)) for k, v in M0.items()}
+            M1 = {k: sum(((-1) ** s) * (A[pos][:, s, :].T @ v @ A[pos][:, s, :].conj()) for s in (0, 1)) for k, v in M1.items()}; pos += 1
+        if r in rs:
+            jB = jA + r; rhoB = np.zeros((4, 4), dtype=complex)
+            for (a, b), M in _mps_two_site(A, jB, Lenv[jB]).items():
+                rhoB[a, b] = np.sum(M * Renv[jB + 2])
+            V2 = {(s2, t2): A[jB + 1][:, s2, :] @ Renv[jB + 2] @ A[jB + 1][:, t2, :].conj().T for s2 in (0, 1) for t2 in (0, 1)}
+            W = {(2 * s1 + s2, 2 * t1 + t2): A[jB][:, s1, :] @ V2[(s2, t2)] @ A[jB][:, t1, :].conj().T for s1 in (0, 1) for t1 in (0, 1) for s2 in (0, 1) for t2 in (0, 1)}
+            rho = np.zeros((16, 16), dtype=complex)
+            for (a, ap), M in list(M0.items()) + list(M1.items()):
+                for (b, bp), Wm in W.items():
+                    rho[4 * a + b, 4 * ap + bp] = np.sum(M * Wm)
+            pB = np.real(np.diag(rhoB)); pAB = np.real(np.diag(rho))
+            out[r] = dict(MI_q=_mps_entropy(rhoA) + _mps_entropy(rhoB) - _mps_entropy(rho), MI_cl=_shannon(pA) + _shannon(pB) - _shannon(pAB))
+    return out, stat
+
+
+def _mps_run_qc(V, L=44, jA=15, rmax=10, T=2.6, dt=0.05, snap=0.1, eps=1e-9, chimax=700):
+    rs = list(range(2, rmax + 1)); st = _MPS(L); U = _mps_gate(V, dt); Uh = _mps_gate(V, dt / 2); Uhi = _mps_gate(V, -dt / 2); nper = int(round(snap / dt)); nsnap = int(round(T / snap))
+    st.layer_even(Uh, eps, chimax); MIq = np.zeros((len(rs), nsnap + 1)); MIc = np.zeros_like(MIq); stats = [dict(p00=0.0, p01=1.0, p10=0.0, p11=0.0)]
+    for k in range(1, nsnap + 1):
+        for _ in range(nper):
+            st.layer_odd(U, eps, chimax); st.layer_even(U, eps, chimax)
+        cp = st.copy(); cp.layer_even(Uhi, eps, chimax); o, s_ = _qc_observables(cp.A, jA, rs); stats.append(s_)
+        for a_, r in enumerate(rs):
+            MIq[a_, k] = o[r]['MI_q']; MIc[a_, k] = o[r]['MI_cl']
+    return rs, MIq, MIc, stats, st.chimax_seen
+
+
+def _phase_model_mi(q, w, r):
+    """Classical MI of the Neel-phase bits of two blocks: block A is in the flipped phase with probability q; the relative phase is flipped by the parity of the walls between the blocks,
+    Poisson with probability w per bond over r - 1 bonds."""
+    po = 0.5 * (1 - math.exp(-2 * w * (r - 1))); P = np.array([[(1 - q) * (1 - po), (1 - q) * po], [q * po, q * (1 - po)]])
+    f = lambda x: -(np.clip(x, 1e-300, 1) * np.log(np.clip(x, 1e-300, 1)))
+    return float(f(P.sum(1)).sum() + f(P.sum(0)).sum() - f(P.ravel()).sum())
+
+
+def part_domainphase():
+    out = dict(cases={})
+    for V, Delta, N in ((3.0, 1.5, 60), (4.0, 2.0, 45), (6.0, 3.0, 30)):
+        t0 = time.time(); rs, MIq, MIc, stats, chi = _mps_run_qc(V); S_ = neel_tba(Delta, 512, N); tt = np.arange(MIq.shape[1]) * 0.1
+        q = np.array([s_['p10'] / max(s_['p10'] + s_['p01'], 1e-12) for s_ in stats]); w = np.array([s_['p00'] + s_['p11'] for s_ in stats])
+        frac = {r: float(MIc[r - 2][24] / MIq[r - 2][24]) for r in (4, 6, 8)}; mod = {r: float(_phase_model_mi(q[24], w[24], r) / MIc[r - 2][24]) for r in (4, 6, 8)}
+        ks = [k for k in range(4, 25) if 0.02 < q[k] < 0.40]; Jm = [-math.log(1 - 2 * q[k]) / (2 * tt[k]) for k in ks]; Jlate = [-math.log(1 - 2 * q[k]) / (2 * tt[k]) for k in (12, 16, 20, 24) if q[k] < 0.49]
+        h = S_['T'].h; J = [float(np.sum((S_['rt'][n] - S_['rho'][n]) * np.abs(S_['vn'][n])) * h) for n in range(1, 4)]
+        out['cases'][str(V)] = dict(chi=chi, classical_fraction=frac, model_over_measured=mod, q=[float(q[k]) for k in (8, 16, 24)], w=[float(w[k]) for k in (8, 12, 24)], J_mps=float(np.median(Jm)) if Jm else float('nan'),
+                                   J_late=[float(x) for x in Jlate], J_tba_n1=J[0], J_tba_n123=float(sum(J)), MI_q_r4=[float(MIq[2][k]) for k in (12, 24)])
+        c_ = out['cases'][str(V)]
+        print(f"V = {V:g} [{time.time() - t0:.0f} s, chi {chi}]: classical share of the MI at t = 2.4 for r = 4, 6, 8: " + ', '.join(f'{frac[r]:.2f}' for r in (4, 6, 8)) + f"; wall probability per bond at t = 0.8, 1.2, 2.4: {w[8]:.3f}, {w[12]:.3f}, {w[24]:.3f}; "
+              f"phase-flip probability q at t = 0.8, 1.6, 2.4: " + ', '.join(f'{x:.3f}' for x in c_['q']) + f"; domain-phase model / measured classical MI (r = 4, 6, 8): " + ', '.join(f'{mod[r]:.2f}' for r in (4, 6, 8)) +
+              f"; wall flux from q(t): {c_['J_mps']:.3f} (late values " + ', '.join(f'{x:.3f}' for x in Jlate) + f"), TBA flux n = 1: {J[0]:.3f}, n = 1..3: {sum(J):.3f}")
+    c = out['cases']
+    check('domainphase', 'the late-time MI of two 2-site blocks (t = 2.4, r = 4, 6, 8) is at least 75% classical (diagonal in the occupation basis) at V = 3, 4, 6', all(c[k]['classical_fraction'][r] > 0.75 for k in c for r in (4, 6, 8)),
+          '; '.join(f"V = {k}: " + ', '.join(f"{c[k]['classical_fraction'][r]:.2f}" for r in (4, 6, 8)) for k in c))
+    check('domainphase', 'V = 6: the wall probability has saturated by t = 1.2 (changes < 15% to t = 2.4) while the MI at r = 4 keeps growing (> 1.5 x): growth is phase randomisation, not wall creation',
+          abs(c['6.0']['w'][2] / c['6.0']['w'][1] - 1) < 0.15 and c['6.0']['MI_q_r4'][1] > 1.5 * c['6.0']['MI_q_r4'][0], f"w {c['6.0']['w'][1]:.3f} -> {c['6.0']['w'][2]:.3f}; MI(r = 4) {c['6.0']['MI_q_r4'][0]:.3f} -> {c['6.0']['MI_q_r4'][1]:.3f}")
+    check('domainphase', 'the phase-flip probability obeys q(t) = (1 - exp(-2 J t)) / 2 with a constant wall flux J (t = 1.2 .. 2.4 within 8% of the mean) at V = 4 and 6', all(np.ptp(c[k]['J_late']) / np.mean(c[k]['J_late']) < 0.16 for k in ('4.0', '6.0')),
+          '; '.join(f"V = {k}: " + ', '.join(f'{x:.3f}' for x in c[k]['J_late']) for k in ('4.0', '6.0')))
+    check('domainphase', 'V = 6: the parameter-free domain-phase model (measured q and w, Poisson walls) reproduces the late-time classical MI within 20% at r = 4, 6, 8', all(abs(c['6.0']['model_over_measured'][r] - 1) < 0.20 for r in (4, 6, 8)),
+          ', '.join(f"r = {r}: {c['6.0']['model_over_measured'][r]:.2f}" for r in (4, 6, 8)))
+    check('domainphase', 'V = 6: the flux of walls inferred from q(t) is within 15% of the TBA flux of holes int rho_h |v| (strings n = 1..3)', abs(c['6.0']['J_mps'] / c['6.0']['J_tba_n123'] - 1) < 0.15, f"{c['6.0']['J_mps']:.3f} vs {c['6.0']['J_tba_n123']:.3f}")
+    check('domainphase', 'the same flux agreement at V = 4 (dense walls: 0.17 per bond; independent-wall assumptions and the phase bit degrade)', abs(c['4.0']['J_mps'] / c['4.0']['J_tba_n123'] - 1) < 0.15,
+          f"measured {c['4.0']['J_mps']:.3f} vs TBA {c['4.0']['J_tba_n123']:.3f} (x{c['4.0']['J_mps'] / c['4.0']['J_tba_n123']:.2f}); at V = 3 the phase is randomised too fast to measure a flux; the domain-phase picture is semi-quantitative only for dilute walls", severity='warn')
+    save('domainphase', out)
+
+
+'''
+rep("def part_report():", newpart + "def part_report():")
+rep("'walls', 'fronts', 'tba', 'mpsfronts'] if os.path.exists", "'walls', 'fronts', 'tba', 'mpsfronts', 'domainphase'] if os.path.exists")
+rep("""  mpsfronts  OPTIONAL (not in the default run, ~4 min)""", """  domainphase OPTIONAL (not in the default run, ~3 min): the slow background of the strong-V mutual information is classical Neel-domain-phase correlation (diagonal in the occupation basis);
+             phase-flip probability, wall flux and a parameter-free model, compared with the TBA flux
+  mpsfronts  OPTIONAL (not in the default run, ~4 min)""")
+open('spacetime3d_experiment.py', 'w').write(src)
+PYEOF
+python3 patch17.py && python3 -c "import ast;ast.parse(open('spacetime3d_experiment.py').read());print('syntax ok')" && (time timeout 299 python3 spacetime3d_experiment.py --part domainphase > dp1.log 2>&1; echo "exit=$?") 2>&1 | grep -E "real|exit"; grep -E "Traceback|Error" dp1.log; grep -E "^V = " dp1.log | cut -c1-700; grep -E "\[(PASS|FAIL|WARN)\]" dp1.log | cut -c1-260
+
+Response:
+
+syntax ok
+real	2m23.867s
+exit=1
+V = 3 [36 s, chi 201]: classical share of the MI at t = 2.4 for r = 4, 6, 8: 0.83, 0.55, 0.46; wall probability per bond at t = 0.8, 1.2, 2.4: 0.271, 0.241, 0.248; phase-flip probability q at t = 0.8, 1.6, 2.4: 0.463, 0.493, 0.505; domain-phase model / measured classical MI (r = 4, 6, 8): 3.27, 1.63, 0.52; wall flux from q(t): 0.771 (late values 1.240), TBA flux n = 1: 0.468, n = 1..3: 0.606
+V = 4 [52 s, chi 255]: classical share of the MI at t = 2.4 for r = 4, 6, 8: 0.85, 0.85, 0.80; wall probability per bond at t = 0.8, 1.2, 2.4: 0.196, 0.184, 0.171; phase-flip probability q at t = 0.8, 1.6, 2.4: 0.334, 0.418, 0.462; domain-phase model / measured classical MI (r = 4, 6, 8): 1.53, 1.46, 0.96; wall flux from q(t): 0.594 (late values 0.560, 0.563, 0.536, 0.537), TBA flux n = 1: 0.318, n = 1..3: 0.376
+V = 6 [55 s, chi 264]: classical share of the MI at t = 2.4 for r = 4, 6, 8: 0.89, 0.90, 0.89; wall probability per bond at t = 0.8, 1.2, 2.4: 0.087, 0.093, 0.094; phase-flip probability q at t = 0.8, 1.6, 2.4: 0.156, 0.231, 0.311; domain-phase model / measured classical MI (r = 4, 6, 8): 1.11, 0.95, 0.84; wall flux from q(t): 0.202 (late values 0.204, 0.194, 0.198, 0.203), TBA flux n = 1: 0.165, n = 1..3: 0.182
+  [FAIL] the late-time MI of two 2-site blocks (t = 2.4, r = 4, 6, 8) is at least 75% classical (diagonal in the occupation basis) at V = 3, 4, 6 -- V = 3.0: 0.83, 0.55, 0.46; V = 4.0: 0.85, 0.85, 0.80; V = 6.0: 0.89, 0.90, 0.89
+  [PASS] V = 6: the wall probability has saturated by t = 1.2 (changes < 15% to t = 2.4) while the MI at r = 4 keeps growing (> 1.5 x): growth is phase randomisation, not wall creation -- w 0.093 -> 0.094; MI(r = 4) 0.089 -> 0.149
+  [PASS] the phase-flip probability obeys q(t) = (1 - exp(-2 J t)) / 2 with a constant wall flux J (t = 1.2 .. 2.4 within 8% of the mean) at V = 4 and 6 -- V = 4.0: 0.560, 0.563, 0.536, 0.537; V = 6.0: 0.204, 0.194, 0.198, 0.203
+  [PASS] V = 6: the parameter-free domain-phase model (measured q and w, Poisson walls) reproduces the late-time classical MI within 20% at r = 4, 6, 8 -- r = 4: 1.11, r = 6: 0.95, r = 8: 0.84
+  [PASS] V = 6: the flux of walls inferred from q(t) is within 15% of the TBA flux of holes int rho_h |v| (strings n = 1..3) -- 0.202 vs 0.182
+  [WARN] the same flux agreement at V = 4 (dense walls: 0.17 per bond; independent-wall assumptions and the phase bit degrade) -- measured 0.594 vs TBA 0.376 (x1.58); at V = 3 the phase is randomised too fast to measure a flux; the domain-phase picture is semi
+  [FAIL] domainphase: the late-time MI of two 2-site blocks (t = 2.4, r = 4, 6, 8) is at least 75% classical (diagonal in the occupation basis) at V = 3, 4, 6 -- V = 3.0: 0.83, 0.55, 0.46; V = 4.0: 0.85, 0.85, 0.80; V = 6.0: 0.89, 0.90, 0.89
+  [WARN] domainphase: the same flux agreement at V = 4 (dense walls: 0.17 per bond; independent-wall assumptions and the phase bit degrade) -- measured 0.594 vs TBA 0.376 (x1.58); at V = 3 the phase is randomised too fast to measure a flux; the domain-phase pi

@@ -1,0 +1,47 @@
+/* Dispersion of density disturbances: blocked hopping on a honeycomb (NN distance 1).
+   Time unit: one hop attempt per filled site. C(k,t) ~ exp(-Gamma(k) t).
+   Also static S(k) for random landing (RSA) versus after hopping (relaxed). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <stdint.h>
+#define L 64
+#define N (2*L*L)
+#define T 40000
+#define NK 6
+static int nb[N][3],occ[N],blk[N],list[N],np_;
+static uint64_t s=88172645463325252ULL;
+static inline uint64_t rnd(void){s^=s<<13;s^=s>>7;s^=s<<17;return s;}
+static int id(int i,int j,int b){return 2*(((i+L)%L)*L+((j+L)%L))+b;}
+static void set(int x,int d){occ[x]+=d;blk[x]+=d;for(int k=0;k<3;k++)blk[nb[x][k]]+=d;}
+static void sweep(void){for(int m=0;m<np_;m++){int p=rnd()%np_,x=list[p],y=nb[x][rnd()%3];
+  set(x,-1); if(blk[y]==0){set(y,1);list[p]=y;} else set(x,1);}}
+static const int ns[NK]={1,2,3,4,6,8};
+static double re[NK][T],im[NK][T],ph_c[NK][N],ph_s[NK][N];
+static void modes(double*r,double*q){for(int k=0;k<NK;k++){double a=0,b=0;
+  for(int p=0;p<np_;p++){a+=ph_c[k][list[p]];b+=ph_s[k][list[p]];} r[k]=a;q[k]=b;}}
+int main(void){
+  for(int i=0;i<L;i++)for(int j=0;j<L;j++){int a=id(i,j,0),b=id(i,j,1);
+    nb[a][0]=b;nb[a][1]=id(i-1,j,1);nb[a][2]=id(i,j-1,1);nb[b][0]=a;nb[b][1]=id(i+1,j,0);nb[b][2]=id(i,j+1,0);
+    for(int k=0;k<NK;k++)for(int u=0;u<2;u++){double p=2*M_PI*ns[k]/L*(i+u/3.0);ph_c[k][2*(i*L+j)+u]=cos(p);ph_s[k][2*(i*L+j)+u]=sin(p);}}
+  double th[5]={0.02,0.1,0.193,0.3,0.36};
+  for(int c=0;c<5;c++){
+    int want=(int)(th[c]*N); double S0[NK]={0}; int reps=200;
+    for(int rep=0;rep<reps;rep++){ for(int x=0;x<N;x++)occ[x]=blk[x]=0; np_=0;
+      while(np_<want){int x=rnd()%N; if(!blk[x]){set(x,1);list[np_++]=x;}}
+      double r[NK],q[NK];modes(r,q);for(int k=0;k<NK;k++)S0[k]+=(r[k]*r[k]+q[k]*q[k])/np_/reps; }
+    for(int t=0;t<2000;t++)sweep();
+    for(int t=0;t<T;t++){for(int m=0;m<10;m++)sweep(); double r[NK],q[NK];modes(r,q);
+      for(int k=0;k<NK;k++){re[k][t]=r[k];im[k][t]=q[k];}}
+    for(int k=0;k<NK;k++){
+      double C0=0;for(int t=0;t<T;t++)C0+=re[k][t]*re[k][t]+im[k][t]*im[k][t]; C0/=T;
+      double kk=ns[k]*4*M_PI/(3*L), sxx=0,sxy=0;
+      for(int lag=1;lag<T/10;lag++){double C=0;for(int t=0;t+lag<T;t++)C+=re[k][t]*re[k][t+lag]+im[k][t]*im[k][t+lag];
+        C/=(T-lag)*C0; if(C<0.3)break; double tt=10.0*lag; sxx+=tt*tt; sxy+=tt*log(C);}
+      double G= sxx>0? -sxy/sxx : -1;
+      printf("%.3f %.4f %.6g %.4f %.4f %.4f\n",th[c],kk,G,G/(kk*kk),S0[k],C0/np_);
+    }
+    fflush(stdout);
+  }
+  return 0;
+}

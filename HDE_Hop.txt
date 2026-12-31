@@ -1,0 +1,22 @@
+"""
+Refit with blocking curves that include hopping. Run hde_hop.c first:
+  gcc -O3 -o hop hde_hop.c ; for D in 0 0.1 1 10 100: ./hop D 1 > phi_D.txt  (set HOPDIR)
+Coverage is rescaled by 0.5 (maximum on the honeycomb); the rule d ln(theta)/d ln a =
+3(1+w) phi(theta) is unaffected by that scaling.  usage: python3 hde_hop.py D
+"""
+import os, sys, json, math, shutil, numpy as np, hde_camb as C
+D = sys.argv[1]; DIR = os.environ.get("HOPDIR","/home/squire")
+a = np.loadtxt(f"{DIR}/phi_{D}.txt")
+th = np.r_[a[:,0], .5]; ph = np.r_[a[:,1], 0.0]
+F = np.linspace(0,1,2001); tab = np.interp(.5*F, th, ph)
+tab[F*.5 <= .005] = 1 - 4*.5*F[F*.5 <= .005]          # exact start: each landing closes 4
+C.T = tab.tolist()
+name = f"hop{D}"
+if not os.path.exists(f"camb_{name}.json"):
+    hx = json.load(open("camb_hex.json")); json.dump(hx, open(f"camb_{name}.json","w"))
+C.fit(name)
+v = json.load(open(f"camb_{name}.json")); p = v["p"]; base = json.load(open("camb_lcdm.json"))["chi2"]
+x_a, w, f0 = C.w_table(p["h"], (p["wb"]+p["wc"]+.00064)/p["h"]**2)
+z = [0,.5,1,2,3]; wz = np.interp(-np.log1p(z), C.xg, w)
+print(f"D={D}: chi2={v['chi2']:.2f} dchi2 vs LCDM={v['chi2']-base:.2f}  coverage today={.5*f0:.3f}  h={p['h']:.4f}")
+print("   w(z=0,.5,1,2,3) =", np.round(wz,4).tolist(), " min w+1 =", round(float((w+1).min()),5))

@@ -1,0 +1,40 @@
+/* Landing with nearest-neighbour blocking on a honeycomb, plus hopping at rate D
+   (hop attempts per filled site per landing attempt per site).
+   Output: coverage theta and open fraction phi.  usage: hde_hop D seed */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#define L 300
+#define N (2*L*L)
+static int nb[N][3], occ[N], blk[N], list[N], pos[N], np_, open_ = N;
+static uint64_t s;
+static inline uint64_t rnd(void){ s^=s<<13; s^=s>>7; s^=s<<17; return s; }
+static inline double uni(void){ return (rnd()>>11)*(1.0/9007199254740992.0); }
+static int id(int i,int j,int b){ return 2*(((i+L)%L)*L+((j+L)%L))+b; }
+static void mark(int t,int d){ if(blk[t]==0) open_--; blk[t]+=d; if(blk[t]==0) open_++; }
+static void set(int x,int d){ occ[x]+=d; mark(x,d); for(int k=0;k<3;k++) mark(nb[x][k],d); }
+int main(int argc,char**argv){
+  double D=atof(argv[1]); s=12345+atoi(argv[2])*7919;
+  for(int i=0;i<L;i++) for(int j=0;j<L;j++){
+    int a=id(i,j,0), b=id(i,j,1);
+    nb[a][0]=b; nb[a][1]=id(i-1,j,1); nb[a][2]=id(i,j-1,1);
+    nb[b][0]=a; nb[b][1]=id(i+1,j,0); nb[b][2]=id(i,j+1,0); }
+  double next=0.0, th_end=0.47; long long steps=0, cap=(long long)6e8;
+  printf("0 1\n");
+  while(steps<cap && (double)np_/N<th_end && (D>0 || open_>0)){
+    steps++;
+    double dens=(double)np_/N;
+    if(uni()*(1.0+D*dens) < 1.0){               /* landing attempt */
+      int x=rnd()%N;
+      if(blk[x]==0){ set(x,1); pos[x]=np_; list[np_++]=x;
+        double th=(double)np_/N;
+        if(th>=next){ printf("%.6f %.6f\n",th,(double)open_/N); next+=0.0025; } }
+    } else {                                    /* hop attempt */
+      int p=rnd()%np_, x=list[p], y=nb[x][rnd()%3];
+      set(x,-1);
+      if(blk[y]==0){ set(y,1); list[p]=y; pos[y]=p; } else set(x,1);
+    }
+  }
+  fprintf(stderr,"D=%g final theta=%.4f phi=%.5f steps=%lld\n",D,(double)np_/N,(double)open_/N,steps);
+  return 0;
+}
